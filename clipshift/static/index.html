@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clipshift · Long videos to YouTube Shorts</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='2' width='14' height='28' rx='4' fill='%23ff4d5e'/%3E%3Cpath d='M14 11l6 5-6 5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="logo" aria-hidden="true"><span></span></span>
+      Clipshift
+    </a>
+    <div class="top-actions">
+      <span id="claude-pill" class="pill" hidden></span>
+      <div id="yt-area"></div>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden>
+    <span id="banner-text"></span>
+    <button class="icon-btn" id="banner-close" aria-label="Dismiss">✕</button>
+  </div>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="card">
+        <h2>New project</h2>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="url" role="tab">YouTube link</button>
+          <button type="button" class="tab" data-tab="file" role="tab">Upload a file</button>
+        </div>
+        <form id="new-form" autocomplete="off">
+          <div class="tab-panel" data-panel="url">
+            <input type="url" name="url" placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube link">
+          </div>
+          <div class="tab-panel" data-panel="file" hidden>
+            <label class="drop">
+              <input type="file" name="file" accept="video/*,.mkv">
+              <span class="drop-text">Choose a video file…</span>
+            </label>
+            <label class="field small">Captions file (optional: .srt / .vtt)
+              <input type="file" name="captions_file" accept=".srt,.vtt,.json3,.json">
+            </label>
+          </div>
+
+          <div class="grid3">
+            <label class="field">Clips<input type="number" name="num_clips" min="1" max="20" value="5"></label>
+            <label class="field">Min sec<input type="number" name="min_len" min="5" max="180" value="20"></label>
+            <label class="field">Max sec<input type="number" name="max_len" min="5" max="180" value="60"></label>
+          </div>
+          <label class="field">Framing
+            <select name="layout">
+              <option value="crop">Fill: crop to 9:16</option>
+              <option value="blur">Fit: whole frame on blurred background</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="use_ai" checked> Let Claude pick the best moments</label>
+          <label class="check"><input type="checkbox" name="captions" checked> Burn in captions</label>
+          <button class="btn primary wide" type="submit" id="new-submit">Find clips</button>
+          <div class="progress" id="upload-progress" hidden><div class="bar"></div></div>
+          <p class="fineprint">Only clip videos you own or have permission to reuse.</p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Projects</h2>
+        <ul id="project-list" class="project-list"></ul>
+        <p id="no-projects" class="muted small">Nothing yet. Start with a link above.</p>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div id="empty-state" class="empty">
+        <h1>Turn long videos into Shorts</h1>
+        <ol class="steps">
+          <li><b>Add a video.</b> Paste a YouTube link or upload a file.</li>
+          <li><b>Review the clips.</b> Claude reads the transcript and picks hook-first moments (or Clipshift finds the high-energy parts). Trim them, retitle them, choose the framing.</li>
+          <li><b>Publish.</b> Each clip is rendered vertical (1080×1920) with captions and uploaded to your channel as a Short.</li>
+        </ol>
+      </div>
+
+      <div id="project-view" hidden>
+        <div class="project-head">
+          <div class="project-title">
+            <h1 id="p-title"></h1>
+            <div id="p-meta" class="muted small"></div>
+          </div>
+          <div class="row gap">
+            <button class="btn" id="p-retry" hidden>Retry</button>
+            <button class="btn ghost danger" id="p-delete">Delete project</button>
+          </div>
+        </div>
+
+        <div id="p-status" class="status-box" hidden>
+          <div class="status-line"><span class="spinner"></span><span id="p-message"></span></div>
+          <div class="progress"><div class="bar"></div></div>
+        </div>
+        <div id="p-error" class="error-box" hidden></div>
+        <ul id="p-warnings" class="warnings" hidden></ul>
+
+        <div class="source-row">
+          <div class="player-wrap" id="player-wrap">
+            <video id="source-video" controls preload="metadata" playsinline></video>
+            <div id="crop-overlay" class="crop-overlay" hidden title="Drag to reframe"></div>
+          </div>
+          <div class="card tools">
+            <h3>Clip tools</h3>
+            <button class="btn wide" id="add-clip">+ Add clip at player time</button>
+            <details id="reanalyze">
+              <summary>Find clips again</summary>
+              <form id="reanalyze-form" class="stack">
+                <div class="grid3">
+                  <label class="field">Clips<input type="number" name="num_clips" min="1" max="20"></label>
+                  <label class="field">Min sec<input type="number" name="min_len" min="5" max="180"></label>
+                  <label class="field">Max sec<input type="number" name="max_len" min="5" max="180"></label>
+                </div>
+                <label class="check"><input type="checkbox" name="use_ai"> Use Claude</label>
+                <p class="fineprint">Replaces draft clips. Clips you added or uploaded are kept.</p>
+                <button class="btn wide" type="submit">Find clips</button>
+              </form>
+            </details>
+            <div class="bulk">
+              <button class="btn wide" id="render-all">Render all previews</button>
+              <button class="btn primary wide" id="upload-all">Upload all to YouTube</button>
+            </div>
+            <p class="fineprint" id="method-note"></p>
+          </div>
+        </div>
+
+        <div class="clips-head">
+          <h2>Clips <span id="clip-count" class="muted"></span></h2>
+          <span class="muted small">Edits save automatically.</span>
+        </div>
+        <div id="clip-list" class="clip-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="yt-dialog">
+    <form method="dialog" class="dialog-close"><button class="icon-btn" aria-label="Close">✕</button></form>
+    <h2>Connect your YouTube channel</h2>
+    <p>Uploads go through Google's official YouTube Data API, so Clipshift needs an OAuth client from <i>your own</i> Google Cloud project. One-time setup, about 5 minutes:</p>
+    <ol class="setup-steps">
+      <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project.</li>
+      <li>Enable the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+      <li>Under <b>Google Auth Platform › Branding / Audience</b>, set up the consent screen (External) and add your Google account as a <b>test user</b>.</li>
+      <li>Under <b>Clients</b>, create an OAuth client of type <b>Desktop app</b> and download its JSON.</li>
+      <li>Upload that JSON here, then click <b>Connect YouTube</b>.</li>
+    </ol>
+    <label class="drop">
+      <input type="file" id="secret-file" accept=".json,application/json">
+      <span class="drop-text">Choose client_secret….json</span>
+    </label>
+    <p id="secret-msg" class="small"></p>
+    <p class="fineprint">Until Google audits your Cloud project, videos uploaded through it may be locked to private. You can still publish them by hand in YouTube Studio.</p>
+  </dialog>
+
+  <template id="clip-template">
+    <article class="clip-card">
+      <div class="clip-media">
+        <img class="thumb" alt="" loading="lazy">
+        <video class="preview" controls playsinline preload="metadata" hidden></video>
+        <span class="score" hidden></span>
+      </div>
+      <div class="clip-body">
+        <div class="clip-top">
+          <input class="title-input" data-field="title" maxlength="100" placeholder="Title (max 100 characters)">
+          <span class="chip"></span>
+        </div>
+        <p class="reason muted small"></p>
+        <div class="times">
+          <label class="field inline">Start <input class="time" data-field="start" inputmode="decimal"></label>
+          <button type="button" class="icon-btn" data-act="set-start" title="Set start to player time">⤓</button>
+          <label class="field inline">End <input class="time" data-field="end" inputmode="decimal"></label>
+          <button type="button" class="icon-btn" data-act="set-end" title="Set end to player time">⤓</button>
+          <span class="dur small"></span>
+          <button type="button" class="btn small" data-act="play">▶ Play in source</button>
+        </div>
+        <textarea data-field="description" rows="2" placeholder="Description"></textarea>
+        <input data-field="hashtags" placeholder="#shorts #topic">
+        <div class="opts">
+          <label class="field inline">Framing
+            <select data-field="layout">
+              <option value="crop">Fill (crop)</option>
+              <option value="blur">Fit + blur</option>
+            </select>
+          </label>
+          <label class="field inline crop-ctl">Position <input type="range" min="0" max="1" step="0.01" data-field="crop_x"></label>
+          <label class="check"><input type="checkbox" data-field="captions"> Captions</label>
+        </div>
+        <div class="opts">
+          <label class="field inline">Visibility
+            <select data-field="privacy">
+              <option value="private">Private</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="public">Public</option>
+            </select>
+          </label>
+          <label class="field inline">Schedule <input type="datetime-local" data-field="publish_at"></label>
+        </div>
+        <div class="progress" hidden><div class="bar"></div></div>
+        <p class="error-text" hidden></p>
+        <div class="clip-actions">
+          <button type="button" class="btn" data-act="render">Render preview</button>
+          <a class="btn ghost download" hidden>Download</a>
+          <button type="button" class="btn primary" data-act="upload">Upload to YouTube</button>
+          <a class="yt-link" target="_blank" rel="noopener" hidden>View on YouTube ↗</a>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost danger small" data-act="delete">Delete</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+yt-dlp>=2025.1.1
+numpy>=1.26
+anthropic>=2.17
+google-api-python-client>=2.130
+google-auth-oauthlib>=1.2
+requests>=2.31
+# Optional local transcription:
+# faster-whisper>=1.0
